@@ -1,3 +1,7 @@
+# Bu yapı, sizin daha önce manuel olarak yazdığınız "Eğer veritabanı yoksa oluştur, 
+# varsa eskisini sil/oku, metinleri 1000 karakter kes" gibi tüm operasyonel (boilerplate) 
+# mantığı arka planda otomatik olarak yürütür. Doğrudan dosyanızı okur, indeksler ve LLM 
+# ile harmanlayıp size net cevabı basar.
 
 import os
 from langchain_community.document_loaders import TextLoader
