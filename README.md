@@ -94,5 +94,124 @@ cevap = llm.invoke(prompt.format(context=baglam, question=soru))
 print(cevap.content)
 ```
 
+
+# 🚀 Advanced RAG (Gelişmiş RAG) Mimarisi
+
+Bu belge, kurumsal seviyede yüksek doğruluk oranına sahip, halüsinasyon riskini en aza indiren **Advanced RAG (Gelişmiş Geri Çağırımla Artırılmış Üretim)** sisteminin mimari desenlerini, kullanılan modern algoritmaları ve kalite ölçüm metriklerini içermektedir.
+
+![LangChain](https://img.shields.io/badge/LangChain-blue?style=for-the-badge)
+![Cohere](https://img.shields.io/badge/Cohere_Rerank-purple?style=for-the-badge)
+![Gemini](https://img.shields.io/badge/Google_Gemini-orange?style=for-the-badge)
+![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector_Store-success?style=for-the-badge)
+
+## 📌 İçindekiler
+- [Neden Advanced RAG? (Naive RAG'ın Sınırları)](#-neden-advanced-rag-naive-ragın-sınırları)
+- [Gelişmiş Mimaride Kullanılan Temel Algoritmalar](#-gelişmiş-mimaride-kullanılan-temel-algoritmalar)
+- [Rerank (Yeniden Sıralama) Mekanizması](#-rerank-yeniden-sıralama-mekanizması)
+- [Sistem Kalitesini Ölçmek: RAGAS](#-sistem-kalitesini-ölçmek-ragas)
+- [Python Entegrasyon Örneği (LCEL + Cohere Rerank)](#-python-entegrasyon-örneği-lcel--cohere-rerank)
+
+---
+
+## 🛑 Neden Advanced RAG? (Naive RAG'ın Sınırları)
+
+Temel (Naive) RAG sistemleri "Veriyi yükle -> Vektörleştir -> En benzer 3 parçayı bul -> Cevapla" mantığıyla çalışır. Ancak bu yaklaşım gerçek dünya senaryolarında yetersiz kalır:
+- **Kör Parçalama:** Metni dümdüz (örn. 1000 karakterde bir) kesmek, bağlamın ve konu bütünlüğünün ortadan bölünmesine yol açar.
+- **Sınırlı Getirme:** Model sadece ilk birkaç parçayı gördüğü için, belgenin geneline yayılmış cevapları bulamaz.
+- **Kesin Eşleşme Başarısızlığı:** Vektör veritabanları (Semantic Search), özel isimler, seri numaraları veya versiyon kodları gibi kesin anahtar kelime eşleşmelerinde zorlanır.
+- **Lost in the Middle:** Çok fazla belge getirildiğinde LLM, ortada kalan hayati bilgileri görmezden gelme eğilimindedir.
+
+---
+
+## 🧠 Gelişmiş Mimaride Kullanılan Temel Algoritmalar
+
+### 1. Hybrid Search (Karma Arama)
+Sadece anlamsal (vektörel) arama kullanmak yerine, geleneksel anahtar kelime araması (**BM25 Algoritması**) ile vektör aramasını birleştirir. Sonuçlar harmanlanarak (Ensemble Retriever) hem bağlamsal hem de spesifik terimlerde kusursuz eşleşme sağlanır.
+
+### 2. HyDE (Hypothetical Document Embeddings)
+Kullanıcının kısa ve belirsiz sorusunu doğrudan veritabanında aramak yerine, LLM'e *"Bu soruya varsayımsal bir cevap yaz"* denilir. Sistem, sorunun kendisi yerine bu "varsayımsal uzun cevabı" veritabanında arar. Bu sayede soru ile resmi dökümanlar arasındaki anlamsal uçurum kapatılır.
+
+### 3. Parent-Child Retriever (Küçükten Büyüğe Getirme)
+Metinler çok küçük cümlelere (Child) bölünür ve arama bu keskin cümleler üzerinde yapılır. Ancak LLM'e gönderilirken, sadece eşleşen o cümle değil, cümlenin içinde bulunduğu tüm ana paragraf (Parent) gönderilir. Böylece eşleşme hassasiyeti artarken, LLM'in bağlamı kaybetmesi engellenir.
+
+### 4. Query Expansion (Sorgu Genişletme)
+Kullanıcının yazdığı tek bir soru LLM tarafından 3-4 farklı açıdan (eşanlamlı kelimeler veya farklı yapılar kullanılarak) yeniden yazılır. Veritabanında tek bir soruyla değil, bu genişletilmiş soru havuzuyla arama yapılır.
+
+---
+
+## 🎯 Rerank (Yeniden Sıralama) Mekanizması
+
+Base Retriever (Vektör Veritabanı) hızlıdır ama belgelerin *gerçekten* sorunun cevabını içerip içermediğini anlamaz. 
+1. Vektör veritabanından daha geniş bir ağ atılarak **toplam 15-20 arası (k=15)** belge çekilir.
+2. Bu belgeler **Cohere Rerank** gibi özel bir çapraz kodlayıcı (cross-encoder) modele gönderilir.
+3. Rerank modeli, her bir belgeyi dikkatlice okur ve sorunun asıl cevabını içerip içermediğine göre **yeniden puanlar**.
+4. Puanlanan belgelerden sadece **en iyi 3 tanesi (top_n=3)** asıl dil modeline (Gemini/Claude vb.) gönderilir.
+
+---
+
+## 📏 Sistem Kalitesini Ölçmek: RAGAS
+
+Advanced RAG sistemlerinin performansı göz kararı değil, **RAGAS (RAG Assessment)** çerçevesi ile 0-1 arası metriklerle ölçülür:
+
+* **Context Precision (Bağlam Hassasiyeti):** Reranker'ın başarısını ölçer. Gelen belgeler gerçekten sorunun cevabını içeriyor mu, yoksa gürültü mü?
+* **Context Recall (Bağlam Kapsamı):** Retriever'ın başarısını ölçer. Sorunun cevabı için gereken tüm bilgiler eksiksiz olarak veritabanından çekilebildi mi?
+* **Faithfulness (Sadakat):** LLM'in uydurma (Hallucination) yapıp yapmadığını ölçer. Üretilen yanıt yalnızca sunulan belgelere mi dayanıyor?
+* **Answer Relevance (Yanıt Uygunluğu):** Üretilen nihai cevabın, kullanıcının asıl sorusunu ne derece tatmin edici şekilde yanıtladığını ölçer.
+
+---
+
+## 💻 Python Entegrasyon Örneği (LCEL + Cohere Rerank)
+
+Aşağıdaki kod, basit bir ChromaDB veritabanı ile Cohere'in yeniden sıralama algoritmasının (Rerank) LangChain Expression Language (LCEL) kullanılarak nasıl birleştirileceğini göstermektedir.
+
+```python
+import os
+from langchain_community.document_loaders import TextLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_chroma import Chroma
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain.retrievers.contextual_compression import ContextualCompressionRetriever
+from langchain_cohere import CohereRerank
+from langchain.chains import create_retrieval_chain
+from langchain.chains.combine_documents import create_stuff_documents_chain
+from langchain_core.prompts import ChatPromptTemplate
+
+# API Anahtarları
+os.environ["GOOGLE_API_KEY"] = "YOUR_GOOGLE_API_KEY"
+os.environ["COHERE_API_KEY"] = "YOUR_COHERE_API_KEY"
+
+# 1. Yükle ve Parçala
+loader = TextLoader("data.txt", encoding="utf-8")
+chunks = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200).split_documents(loader.load())
+
+# 2. Vektör Veritabanı (Base Retriever - k=15)
+vectorstore = Chroma.from_documents(documents=chunks, embedding=HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2"))
+base_retriever = vectorstore.as_retriever(search_kwargs={"k": 15})
+
+# 3. Cohere Reranker (Sıkıştırma ve En İyi 3'ü Seçme)
+compressor = CohereRerank(model="rerank-multilingual-v3.0", top_n=3)
+compression_retriever = ContextualCompressionRetriever(
+    base_compressor=compressor,
+    base_retriever=base_retriever
+)
+
+# 4. LLM ve Prompt
+llm = ChatGoogleGenerativeAI(model="gemini-1.5-flash", temperature=0.3)
+prompt = ChatPromptTemplate.from_template("Aşağıdaki bağlamı kullanarak soruyu yanıtla.\nBağlam: {context}\nSoru: {input}")
+
+# 5. Zinciri (Chain) Oluştur ve Çalıştır
+document_chain = create_stuff_documents_chain(llm, prompt)
+retrieval_chain = create_retrieval_chain(compression_retriever, document_chain)
+
+# Sonuç
+cevap = retrieval_chain.invoke({"input": "Sistem mimarisindeki temel farklar nelerdir?"})
+print(cevap['answer'])
+```
+
 ---
 *Bu yapı, karmaşık doküman analizi, müşteri destek asistanları ve kurumsal veri tabanlarında semantik arama projeleri için temel bir iskelet oluşturur.*
+
+
+
+
